@@ -1,0 +1,50 @@
+name: Build & Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Build extension
+        working-directory: cursor-extension
+        run: |
+          npm ci || npm install
+          npm run compile
+          npx --yes @vscode/vsce package --no-dependencies
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vsix
+          path: cursor-extension/*.vsix
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: cursor-extension/*.vsix
+          generate_release_notes: true
+          body: |
+            ## DevMemory ${{ github.ref_name }}
+
+            ### Install (recipients)
+            1. Clone this repo: `git clone <repo>`
+            2. Run: `python devmemory.py` (cross-platform)
+            3. Choose your AI provider (Anthropic, OpenAI, Ollama, Groq, OpenRouter, or custom)
+            4. In each project: `cd your-project && python /path/to/devmemory.py init`
+
+            ### Cursor / VS Code Extension
+            Download `devmemory-*.vsix` below and install:
+            Extensions → `···` → Install from VSIX

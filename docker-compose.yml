@@ -1,0 +1,42 @@
+# DevMemory — fully local Docker deployment.
+# Single container. SQLite + ChromaDB are embedded.
+# Bound to 127.0.0.1 only — daemon is never exposed externally.
+
+services:
+  devmemory:
+    build: ./daemon
+    container_name: devmemory
+    restart: unless-stopped
+    env_file:
+      - .env       # API keys live here (gitignored)
+    environment:
+      # Generic AI config — reads from .env, falls back to defaults
+      AI_PROVIDER: ${AI_PROVIDER:-anthropic}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      # Provider-specific keys (any one is fine)
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+    volumes:
+      # Mount user home so the daemon can read git repos
+      - ${HOME:-/root}:${HOME:-/root}:rw
+      # Persistent cache for embedding model + Docker layers
+      - devmemory_cache:/root/.cache
+    ports:
+      # Bound to localhost ONLY — never exposed to the network
+      - "127.0.0.1:8765:8765"
+    extra_hosts:
+      # Required for Linux to reach Ollama running on the host
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8765/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+volumes:
+  devmemory_cache:

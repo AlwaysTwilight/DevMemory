@@ -1,0 +1,86 @@
+{
+  "name": "devmemory",
+  "displayName": "DevMemory — AI Engineering Intelligence",
+  "description": "Real-time team context: see what your teammates changed and how it affects your code.",
+  "version": "1.0.0",
+  "publisher": "devmemory",
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Other", "AI"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./out/extension.js",
+  "icon": "media/icon.png",
+  "repository": { "type": "git", "url": "" },
+  "contributes": {
+    "commands": [
+      {
+        "command": "devmemory.showFileContext",
+        "title": "DevMemory: Show Context for Current File",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "devmemory.showFeed",
+        "title": "DevMemory: My Feed (Relevant Changes)",
+        "icon": "$(bell)"
+      },
+      {
+        "command": "devmemory.showRecent",
+        "title": "DevMemory: Recent Team Activity",
+        "icon": "$(history)"
+      },
+      {
+        "command": "devmemory.search",
+        "title": "DevMemory: Search Changes...",
+        "icon": "$(search)"
+      },
+      {
+        "command": "devmemory.securityScan",
+        "title": "DevMemory: Scan for Secrets",
+        "icon": "$(shield)"
+      },
+      {
+        "command": "devmemory.visualize",
+        "title": "DevMemory: Visualize Project Graph",
+        "icon": "$(graph)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "devmemory.showFileContext",
+          "group": "navigation",
+          "when": "editorIsOpen"
+        }
+      ],
+      "commandPalette": [
+        { "command": "devmemory.showFileContext" },
+        { "command": "devmemory.showFeed" },
+        { "command": "devmemory.showRecent" },
+        { "command": "devmemory.search" },
+        { "command": "devmemory.securityScan" },
+        { "command": "devmemory.visualize" }
+      ]
+    },
+    "configuration": {
+      "title": "DevMemory",
+      "properties": {
+        "devmemory.developerEmail": {
+          "type": "string",
+          "default": "",
+          "description": "Your email (used to filter changes relevant to you). Or run: devmemory setup-me"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "package": "npx @vscode/vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.0.0",
+    "typescript": "^5.3.0"
+  }
+}

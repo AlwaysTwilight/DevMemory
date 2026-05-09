@@ -1,0 +1,28 @@
+#!/bin/sh
+# DevMemory post-merge hook
+# Fires after: git pull, git merge, git rebase
+# Sends all newly arrived commits from teammates to the daemon for analysis.
+
+DAEMON="http://127.0.0.1:8765"
+REPO=$(git rev-parse --show-toplevel)
+
+# ORIG_HEAD is set by git to the pre-merge HEAD
+# This range covers all commits that just arrived
+RANGE="${ORIG_HEAD}..HEAD"
+
+# Check there are actually new commits
+NEW_COUNT=$(git log --oneline "$RANGE" 2>/dev/null | wc -l | tr -d ' ')
+if [ "$NEW_COUNT" -eq "0" ]; then
+  exit 0
+fi
+
+echo "🧠 DevMemory: Analyzing $NEW_COUNT new commit(s) from teammates..."
+
+# Run in background — don't hold up the developer
+curl -sf -X POST "$DAEMON/analyze-range" \
+  -H "Content-Type: application/json" \
+  -d "{\"range_spec\":\"$RANGE\",\"repo_path\":\"$REPO\"}" \
+  --max-time 5 \
+  -o /dev/null 2>/dev/null &
+
+exit 0

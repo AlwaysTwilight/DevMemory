@@ -1,0 +1,17 @@
+#!/bin/sh
+# DevMemory post-commit hook
+# Fires after every commit — sends the new SHA to the local daemon for analysis.
+# Never blocks git (runs in background, ignores daemon failures).
+
+DAEMON="http://127.0.0.1:8765"
+SHA=$(git rev-parse HEAD)
+REPO=$(git rev-parse --show-toplevel)
+
+# Fire and forget — don't block git operations
+curl -sf -X POST "$DAEMON/analyze" \
+  -H "Content-Type: application/json" \
+  -d "{\"sha\":\"$SHA\",\"repo_path\":\"$REPO\"}" \
+  --max-time 3 \
+  -o /dev/null 2>/dev/null &
+
+exit 0

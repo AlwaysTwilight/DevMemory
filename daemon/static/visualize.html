@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>DevMemory — Project Graph</title>
+<script src="https://unpkg.com/vis-network@9/standalone/umd/vis-network.min.js"></script>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel2: #334155;
+    --text: #e2e8f0;
+    --text-dim: #94a3b8;
+    --accent: #38bdf8;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+    --ok: #10b981;
+    --border: #475569;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: 280px 1fr 320px;
+    grid-template-rows: 56px 1fr;
+  }
+  header {
+    grid-column: 1 / -1;
+    background: var(--panel);
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+  }
+  header h1 { font-size: 16px; font-weight: 600; }
+  header h1 .icon { color: var(--accent); }
+  header .stats { font-size: 12px; color: var(--text-dim); }
+  header .stats span { margin-left: 16px; }
+  header .stats b { color: var(--text); }
+
+  aside {
+    background: var(--panel);
+    padding: 20px;
+    overflow-y: auto;
+    border-right: 1px solid var(--border);
+  }
+  aside.right { border-right: none; border-left: 1px solid var(--border); }
+  aside h3 {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    letter-spacing: 0.05em;
+    margin: 16px 0 8px;
+  }
+  aside h3:first-child { margin-top: 0; }
+
+  .control-group { margin-bottom: 16px; }
+  .control-group label {
+    display: flex;
+    align-items: center;
+    padding: 6px 8px;
+    font-size: 13px;
+    cursor: pointer;
+    border-radius: 4px;
+    transition: background 0.15s;
+  }
+  .control-group label:hover { background: var(--panel2); }
+  .control-group input[type="checkbox"] { margin-right: 8px; }
+  .control-group .swatch {
+    display: inline-block;
+    width: 12px; height: 12px;
+    border-radius: 3px;
+    margin-right: 8px;
+  }
+
+  #graph {
+    background: #020617;
+    position: relative;
+  }
+  #graph .vis-network { outline: none !important; }
+
+  .top-list { font-size: 12px; }
+  .top-list .row {
+    display: flex;
+    justify-content: space-between;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .top-list .row:last-child { border-bottom: none; }
+  .top-list .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 180px;
+  }
+  .top-list .count { color: var(--text-dim); }
+
+  #details {
+    padding: 20px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  #details .empty {
+    color: var(--text-dim);
+    text-align: center;
+    padding: 40px 20px;
+    font-size: 12px;
+  }
+  #details .commit-card {
+    background: var(--panel2);
+    padding: 12px;
+    border-radius: 6px;
+    margin-bottom: 10px;
+  }
+  #details .badge {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  #details .badge.danger { background: var(--danger); }
+  #details .badge.warn { background: var(--warn); color: #000; }
+  #details .badge.ok { background: var(--ok); }
+  #details .badge.info { background: var(--accent); color: #000; }
+  #details .meta { color: var(--text-dim); font-size: 11px; margin-top: 4px; }
+  #details code {
+    background: var(--bg);
+    padding: 2px 5px;
+    border-radius: 3px;
+    font-size: 11px;
+  }
+  #details ul { list-style: none; margin-top: 8px; }
+  #details li {
+    padding: 3px 0;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+
+  .legend { margin-top: 12px; font-size: 12px; }
+  .legend .item { display: flex; align-items: center; padding: 3px 0; }
+  .legend .shape {
+    width: 14px; height: 14px;
+    margin-right: 8px;
+    background: var(--accent);
+  }
+  .shape.box { border-radius: 2px; }
+  .shape.diamond { transform: rotate(45deg); background: #9b59b6; }
+  .shape.dot { border-radius: 50%; background: #3498db; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="icon">🧠</span> DevMemory — <span id="project-name">…</span></h1>
+  <div class="stats">
+    <span><b id="stat-commits">0</b> commits</span>
+    <span><b id="stat-files">0</b> files</span>
+    <span><b id="stat-devs">0</b> developers</span>
+    <span style="color: var(--danger);"><b id="stat-breaking">0</b> breaking</span>
+  </div>
+</header>
+
+<aside class="left">
+  <h3>Filters</h3>
+  <div class="control-group">
+    <label><input type="checkbox" id="show-files" checked> Files</label>
+    <label><input type="checkbox" id="show-devs" checked> Developers</label>
+    <label><input type="checkbox" id="show-commits" checked> Commits</label>
+    <label><input type="checkbox" id="show-breaking-only"> Breaking only</label>
+  </div>
+
+  <h3>Legend</h3>
+  <div class="legend">
+    <div class="item"><span class="shape box"></span> File</div>
+    <div class="item"><span class="shape diamond"></span> Developer</div>
+    <div class="item"><span class="shape dot"></span> Commit</div>
+  </div>
+
+  <h3>Top changed files</h3>
+  <div class="top-list" id="top-files"></div>
+
+  <h3>Top contributors</h3>
+  <div class="top-list" id="top-authors"></div>
+</aside>
+
+<div id="graph"></div>
+
+<aside class="right" id="details">
+  <div class="empty">
+    Click a node to inspect.<br><br>
+    Drag to pan, scroll to zoom.
+  </div>
+</aside>
+
+<script>
+/* __GRAPH_DATA_PLACEHOLDER__ */
+
+(function() {
+  const data = GRAPH_DATA;
+
+  // Populate header stats
+  document.getElementById('project-name').textContent = data.project_name || 'Project';
+  document.getElementById('stat-commits').textContent = data.stats.total_commits;
+  document.getElementById('stat-files').textContent = data.stats.total_files;
+  document.getElementById('stat-devs').textContent = data.stats.total_developers;
+  document.getElementById('stat-breaking').textContent = data.stats.breaking_total;
+
+  // Top lists
+  const topFiles = document.getElementById('top-files');
+  data.stats.top_files.forEach(f => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `<span class="name" title="${f.file}">${f.file.split('/').slice(-2).join('/')}</span><span class="count">${f.changes}</span>`;
+    topFiles.appendChild(row);
+  });
+  if (data.stats.top_files.length === 0) {
+    topFiles.innerHTML = '<div class="empty" style="padding:8px;font-size:11px;">No data yet</div>';
+  }
+
+  const topAuthors = document.getElementById('top-authors');
+  data.stats.top_authors.forEach(a => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `<span class="name">${a.name || a.email}</span><span class="count">${a.commits}</span>`;
+    topAuthors.appendChild(row);
+  });
+  if (data.stats.top_authors.length === 0) {
+    topAuthors.innerHTML = '<div class="empty" style="padding:8px;font-size:11px;">No data yet</div>';
+  }
+
+  // Build network
+  const nodes = new vis.DataSet(data.nodes);
+  const edges = new vis.DataSet(data.edges);
+
+  const network = new vis.Network(
+    document.getElementById('graph'),
+    { nodes, edges },
+    {
+      nodes: {
+        font: { color: '#e2e8f0', size: 11, face: 'system-ui' },
+        borderWidth: 1.5,
+      },
+      edges: {
+        smooth: { type: 'continuous', roundness: 0.3 },
+        font: { color: '#94a3b8', strokeWidth: 0 },
+      },
+      physics: {
+        forceAtlas2Based: {
+          gravitationalConstant: -50,
+          centralGravity: 0.01,
+          springLength: 100,
+          springConstant: 0.08,
+          damping: 0.4,
+          avoidOverlap: 0.5,
+        },
+        solver: 'forceAtlas2Based',
+        stabilization: { iterations: 200 },
+      },
+      interaction: {
+        hover: true,
+        tooltipDelay: 100,
+        navigationButtons: false,
+        keyboard: false,
+      },
+      groups: {
+        file: { borderWidth: 1.5 },
+        developer: { borderWidth: 2 },
+        commit: { borderWidth: 1 },
+      },
+    }
+  );
+
+  // Filter handlers
+  function applyFilters() {
+    const showFiles = document.getElementById('show-files').checked;
+    const showDevs = document.getElementById('show-devs').checked;
+    const showCommits = document.getElementById('show-commits').checked;
+    const breakingOnly = document.getElementById('show-breaking-only').checked;
+
+    const visibleIds = new Set();
+    data.nodes.forEach(n => {
+      const t = n.data?.type;
+      let visible = (
+        (t === 'file' && showFiles) ||
+        (t === 'developer' && showDevs) ||
+        (t === 'commit' && showCommits)
+      );
+      if (breakingOnly) {
+        if (t === 'commit') visible = visible && n.data?.is_breaking;
+        if (t === 'file') visible = visible && (n.data?.breaking_changes > 0);
+      }
+      if (visible) visibleIds.add(n.id);
+    });
+
+    nodes.update(data.nodes.map(n => ({ id: n.id, hidden: !visibleIds.has(n.id) })));
+    edges.update(data.edges.map((e, i) => ({
+      id: e.id ?? i,
+      hidden: !(visibleIds.has(e.from) && visibleIds.has(e.to)),
+    })));
+  }
+  // Assign edge ids
+  edges.update(data.edges.map((e, i) => ({ ...e, id: i })));
+
+  ['show-files', 'show-devs', 'show-commits', 'show-breaking-only'].forEach(id => {
+    document.getElementById(id).addEventListener('change', applyFilters);
+  });
+
+  // Click handler — show details
+  network.on('click', (params) => {
+    const detailsEl = document.getElementById('details');
+    if (params.nodes.length === 0) {
+      detailsEl.innerHTML = '<div class="empty">Click a node to inspect.</div>';
+      return;
+    }
+    const node = data.nodes.find(n => n.id === params.nodes[0]);
+    if (!node) return;
+
+    const d = node.data || {};
+    let html = '';
+
+    if (d.type === 'commit') {
+      const breakingBadge = d.is_breaking
+        ? '<span class="badge danger">BREAKING</span> '
+        : '';
+      const typeBadge = d.change_type ? `<span class="badge info">${d.change_type}</span>` : '';
+      html = `
+        <div class="commit-card">
+          ${breakingBadge}${typeBadge}
+          <div class="meta">${d.sha?.slice(0,8)} · ${d.author}</div>
+          <p style="margin-top:8px;font-size:12px;">${d.summary || '(no summary)'}</p>
+          <div class="meta" style="margin-top:8px;">Impact: ${d.impact_score}/10</div>
+        </div>
+      `;
+    } else if (d.type === 'file') {
+      const breakingBadge = d.breaking_changes > 0
+        ? `<span class="badge danger">${d.breaking_changes} BREAKING</span>`
+        : '';
+      html = `
+        <div class="commit-card">
+          <span class="badge info">FILE</span> ${breakingBadge}
+          <div style="margin-top:8px;font-family:monospace;font-size:11px;color:var(--accent);word-break:break-all;">${d.path}</div>
+          <div class="meta" style="margin-top:8px;">
+            ${d.changes} change(s) · ${d.authors.length} author(s)
+          </div>
+          <ul>
+            ${d.authors.map(a => `<li>👤 ${a}</li>`).join('')}
+          </ul>
+        </div>
+      `;
+    } else if (d.type === 'developer') {
+      const modules = d.modules.length > 0
+        ? d.modules.map(m => `<code>${m}</code>`).join(' ')
+        : '<em>no modules registered</em>';
+      const breakingBadge = d.breaking_changes > 0
+        ? `<span class="badge warn">${d.breaking_changes} breaking</span>`
+        : '';
+      html = `
+        <div class="commit-card">
+          <span class="badge info">DEVELOPER</span> ${breakingBadge}
+          <div style="margin-top:8px;font-size:14px;font-weight:600;">${d.name}</div>
+          <div class="meta">${d.email}</div>
+          <div style="margin-top:10px;font-size:12px;">
+            <strong>${d.commits}</strong> commit(s) · touched <strong>${d.files_touched}</strong> file(s)
+          </div>
+          <div style="margin-top:8px;font-size:12px;">
+            Modules: ${modules}
+          </div>
+        </div>
+      `;
+    }
+
+    detailsEl.innerHTML = html;
+  });
+
+  // Stabilize, then fit
+  network.once('stabilizationIterationsDone', () => {
+    network.fit({ animation: { duration: 500, easingFunction: 'easeInOutQuad' } });
+  });
+})();
+</script>
+</body>
+</html>

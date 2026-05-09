@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# DevMemory launcher (Linux/macOS)
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PYTHON=$(command -v python3 || command -v python)
+if [ -z "$PYTHON" ]; then
+  echo "Python 3 is required but was not found. Install from https://python.org"
+  exit 1
+fi
+exec "$PYTHON" "$SCRIPT_DIR/devmemory.py" "$@"

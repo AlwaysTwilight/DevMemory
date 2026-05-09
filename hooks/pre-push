@@ -1,0 +1,78 @@
+#!/bin/sh
+# DevMemory pre-push hook — scans commits about to be pushed for secrets.
+# Blocks the push if CRITICAL or HIGH severity secrets are detected.
+# Bypass with: git push --no-verify (not recommended)
+
+DAEMON="http://127.0.0.1:8765"
+REPO=$(git rev-parse --show-toplevel)
+
+# Pick whichever Python is available (handles Windows Git Bash too)
+PYTHON=""
+for cmd in python3 python py; do
+  if command -v "$cmd" >/dev/null 2>&1; then
+    PYTHON="$cmd"
+    break
+  fi
+done
+
+# If daemon is down, warn but don't block (fail open)
+if ! curl -sf "$DAEMON/health" -o /dev/null --max-time 2 2>/dev/null; then
+  echo "⚠️  DevMemory daemon not running — skipping security scan"
+  echo "   Start it with: python devmemory.py start"
+  exit 0
+fi
+
+# Read what's being pushed from stdin
+while read local_ref local_sha remote_ref remote_sha; do
+  if [ "$local_sha" = "0000000000000000000000000000000000000000" ]; then
+    continue
+  fi
+
+  if [ "$remote_sha" = "0000000000000000000000000000000000000000" ]; then
+    RANGE="$local_sha"
+  else
+    RANGE="${remote_sha}..${local_sha}"
+  fi
+
+  RESPONSE=$(curl -sf -X POST "$DAEMON/scan/pre-push" \
+    -H "Content-Type: application/json" \
+    -d "{\"range_spec\":\"$RANGE\",\"repo_path\":\"$REPO\"}" \
+    --max-time 30 2>/dev/null)
+
+  if [ -z "$RESPONSE" ]; then
+    echo "⚠️  DevMemory: scan failed or timed out — allowing push"
+    continue
+  fi
+
+  if [ -n "$PYTHON" ]; then
+    SAFE=$(echo "$RESPONSE" | "$PYTHON" -c "import sys,json; print(json.load(sys.stdin).get('safe', True))" 2>/dev/null)
+  else
+    # No Python available — naive grep check
+    if echo "$RESPONSE" | grep -q '"safe":[[:space:]]*false'; then
+      SAFE="False"
+    else
+      SAFE="True"
+    fi
+  fi
+
+  if [ "$SAFE" = "False" ]; then
+    echo ""
+    echo "╔══════════════════════════════════════════════════════════════╗"
+    echo "║  ⛔  DevMemory Security: PUSH BLOCKED                       ║"
+    echo "╚══════════════════════════════════════════════════════════════╝"
+    echo ""
+    if [ -n "$PYTHON" ]; then
+      echo "$RESPONSE" | "$PYTHON" -c "import sys,json; print(json.load(sys.stdin).get('report', ''))" 2>/dev/null
+    else
+      echo "$RESPONSE"
+    fi
+    echo ""
+    echo "Fix the issues above, then push again."
+    echo "To bypass (NOT recommended): git push --no-verify"
+    echo ""
+    exit 1
+  fi
+done
+
+echo "✅ DevMemory: No secrets detected — push allowed"
+exit 0
